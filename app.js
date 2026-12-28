@@ -73,7 +73,7 @@ function buildPages() {
     : { big: ['跳舞'], sub: '跳舞就是今天的運動', note: '不用再去健身房。' }), ends: true }];
   return [
     { type: 'intro' },
-    { type: 'check', id: 'eat', big: ['先吃', '一點'], sub: '鮮奶茶，少糖', note: '想吃地瓜就吃小的一條，運動前 1 小時吃完。來不及就留到運動後。', label: '吃了' },
+    { type: 'info', big: ['先吃', '一點'], sub: '鮮奶茶，少糖', note: '想吃地瓜就吃小的一條，運動前 1 小時吃完。來不及就留到運動後。' },
     { type: 'wear' },
     { type: 'check', id: 'warm', big: ['暖身'], sub: '5 分鐘', note: '飛輪或橢圓機，先不要慢跑。' },
     ...WORKOUTS[workout()].slots.map(slot => ({ type: 'slot', slot })),
@@ -88,39 +88,47 @@ const recipeNow = () => {
   const [y, m, d] = state.today.date.split('-').map(Number);
   return RECIPES[(Math.floor(Date.UTC(y, m - 1, d) / 864e5) + (state.today.recipe || 0)) % RECIPES.length];
 };
+const link = (act, text, id = '') => `<button data-act="${act}" data-id="${id}">${text}</button>`;
+function lunchNow() {
+  const [y, m, d] = state.today.date.split('-').map(Number), i = Math.floor(Date.UTC(y, m - 1, d) / 864e5) % BOXES.length;
+  const all = [BOXES[i], ...OTHERS, ...BOXES.slice(i + 1), ...BOXES.slice(0, i)];
+  return all[(state.today.lunchAt || 0) % all.length];
+}
+// 一餐一句話，直接照著吃。飲食不打勾、不記錄。
 function foodPages() {
   const t = state.today, active = t.ball || t.mode === 'dance';
   const rice = active ? '今天活動多，飯吃滿一碗。' : '飯半碗到一碗。';
-  const list = [
-    { type: 'check', meal: 'before', id: 'eat', big: ['運動前'], sub: '鮮奶茶，少糖', note: '想吃地瓜就吃小的一條，運動前 1 小時吃完。', label: '吃了', stay: true },
-    { type: 'check', meal: 'after', id: 'after', big: ['運動後'], sub: '1–2 顆水煮蛋', note: '早上沒吃的地瓜也可以現在吃。', label: '吃了', stay: true },
+  const list = t.mode === 'rest' ? [] : [
+    { type: 'info', meal: 'before', big: ['運動前'], sub: '鮮奶茶，少糖', note: '想吃地瓜就吃小的一條，運動前 1 小時吃完。' },
+    { type: 'info', meal: 'after', big: ['運動後'], sub: '1–2 顆水煮蛋', note: '早上沒吃的地瓜也可以現在吃。' },
   ];
   if (t.lunch === 'cook') {
     const r = recipeNow();
     list.push({ type: 'recipe', meal: 'lunch', r, rice }, ...r.steps.map((text, i) => ({ type: 'step', text, n: i + 1, of: r.steps.length })),
-      { type: 'check', id: 'lunch', big: ['開動'], sub: rice, note: '先吃肉和菜，再吃飯。', label: '吃了', stay: true });
-  } else if (PLACES[t.lunch]) {
-    const [sub, note] = PLACES[t.lunch];
-    list.push({ type: 'check', meal: 'lunch', id: 'lunch', big: t.lunch === '跟朋友吃' ? ['跟朋友', '吃'] : t.lunch.length > 3 ? [t.lunch.slice(0, 2), t.lunch.slice(2)] : [t.lunch], sub, note: `${note}${t.lunch === '跟朋友吃' ? '' : rice}`, label: '吃了', stay: true, relunch: true });
-  } else list.push({ type: t.lunch === 'out' ? 'places' : 'lunch', meal: 'lunch' });
-  list.push({ type: 'check', meal: 'snack', id: 'snack', big: ['下午', '餓了'], sub: '無糖豆漿、香蕉或茶葉蛋，選一個', note: `${t.ball ? '打球前 1 小時吃香蕉最剛好。' : '餓了就吃，不用忍。'}不餓就滑過去。`, label: '吃了', stay: true });
-  list.push({ type: 'check', meal: 'dinner', id: 'dinner', big: ['晚餐'], sub: '先夾肉、魚或豆腐，再夾菜', note: `${rice}吃到八分飽，想再吃就多夾菜。`, label: '吃了', stay: true });
+      { type: 'info', big: ['開動'], sub: rice, note: '先吃肉和菜，再吃飯。' });
+  } else if (t.lunch === 'friends') {
+    list.push({ type: 'info', meal: 'lunch', big: ['跟朋友', '吃'], sub: '想吃什麼就點', note: '先吃肉和菜，再吃飯麵。好好吃飯、好好聊天，下一餐照常。', links: link('lunch', '改回來') });
+  } else {
+    const [big, how, noRice] = lunchNow();
+    list.push({ type: 'info', meal: 'lunch', big, fit: 4, sub: `中午吃這個。${noRice ? (active ? '今天多吃一點。' : '') : active ? '飯吃滿一碗。' : '飯照吃。'}`, note: how, links: link('other', '換一個') + link('lunch', '自己煮', 'cook') + link('lunch', '跟朋友吃', 'friends') });
+  }
+  list.push({ type: 'info', meal: 'snack', big: ['今天的', '點心'], sub: '挑一份你想吃的', note: `餅乾、巧克力、小杯飲料都可以，本來就排在今天裡。${t.ball ? '打球前 1 小時再吃一根香蕉。' : '還餓就加豆漿、香蕉或茶葉蛋。'}吃多了也沒關係，下一餐照常。` });
+  list.push({ type: 'info', meal: 'dinner', big: ['晚餐'], sub: '先夾肉、魚或豆腐，再夾菜', note: `${rice}吃飽就好。` });
   return list;
 }
 // 打開時先看現在該吃的那一餐
 function mealNow() {
   const t = state.today, h = new Date().getHours();
   const meal = h >= 17 ? 'dinner' : h >= 14 ? 'snack' : h >= 12 ? 'lunch' : t.finished ? 'after' : h >= 11 ? 'lunch' : 'before';
-  return foodPages().findIndex(p => p.meal === meal);
+  const list = foodPages(), i = list.findIndex(p => p.meal === meal);
+  return i < 0 ? list.findIndex(p => p.meal === 'lunch') : i; // 休息日沒有運動前後
 }
 function foodHTML(p) {
-  if (p.type === 'lunch') return `${huge(['午餐'])}<div class="list"><button data-act="lunch" data-id="cook">自己煮</button><button data-act="lunch" data-id="out">外食</button></div>`;
-  if (p.type === 'places') return `${huge(['去哪吃'])}<div class="list left">${Object.keys(PLACES).map(k => `<button data-act="lunch" data-id="${k}">${k}</button>`).join('')}<button data-act="lunch" data-id="cook">自己煮</button></div>`;
-  if (p.type === 'recipe') return `${huge(p.r.big)}<p class="sub">${p.r.min} 分鐘，蛋白質約 ${p.r.protein} g</p><p class="note">${p.r.need}。${p.r.need.includes('飯 1 碗') ? '' : p.rice}</p><div class="links"><button data-act="recipe">換一道</button><button data-act="lunch" data-id="out">改成外食</button></div>`;
+  if (p.type === 'recipe') return `${huge(p.r.big)}<p class="sub">${p.r.min} 分鐘，蛋白質約 ${p.r.protein} g</p><p class="note">${p.r.need}。${p.r.need.includes('飯 1 碗') ? '' : p.rice}</p><div class="links">${link('recipe', '換一道')}${link('lunch', '改成外食')}</div>`;
   return `<p class="sub">第 ${p.n} 步，共 ${p.of} 步</p><p class="step">${p.text}</p>`;
 }
 
-const huge = (lines, cls = '') => `<h1 class="huge ${cls}" style="--l:${lines.length};--c:${Math.max(2, ...lines.map(x => x.length))}">${lines.map(x => `<span>${x}</span>`).join('')}</h1>`;
+const huge = (lines, cls = '', min = 2) => `<h1 class="huge ${cls}" style="--l:${lines.length};--c:${Math.max(min, ...lines.map(x => x.length))}">${lines.map(x => `<span>${x}</span>`).join('')}</h1>`;
 
 const isWeekend = () => { const [y, m, d] = state.today.date.split('-').map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
 function introHTML() {
@@ -165,7 +173,7 @@ function endHTML() {
 
 function pageHTML(p) {
   if (p.type === 'intro') return introHTML();
-  if (['lunch', 'places', 'recipe', 'step'].includes(p.type)) return foodHTML(p);
+  if (['recipe', 'step'].includes(p.type)) return foodHTML(p);
   if (p.type === 'wear') return wearHTML();
   if (p.type === 'slot') return slotHTML(p);
   if (p.type === 'aerobic') return `${huge(['哪個', '有空？'])}<div class="list left">${Object.keys(AEROBIC).map(k => `<button data-act="pick" data-id="${k}">${k}</button>`).join('')}</div>`;
@@ -175,7 +183,7 @@ function pageHTML(p) {
     return `<div class="grow">${huge(['做得', '好'])}</div>${f.workout ? '<p class="sub grow two">回家吃 1–2 顆水煮蛋。</p><p class="note grow two">早上沒吃的地瓜也可以現在吃。</p>' : '<p class="sub grow two">今天這樣就夠了。</p>'}
       <div class="links"><button data-act="undo">按錯了，回去</button></div>`;
   }
-  return `${huge(p.big)}<p class="sub">${p.sub}</p><p class="note">${p.note}</p>${state.today.checks[p.id] ? '<div class="links"><button data-act="uncheck">取消完成</button></div>' : ''}${p.relunch ? '<div class="links"><button data-act="lunch" data-id="">換別的</button></div>' : ''}${p.swap ? '<div class="links"><button data-act="pick" data-id="">換一個</button></div>' : ''}`;
+  return `${huge(p.big, '', p.fit)}<p class="sub">${p.sub}</p><p class="note">${p.note}</p>${state.today.checks[p.id] ? '<div class="links"><button data-act="uncheck">取消完成</button></div>' : ''}${p.links ? `<div class="links">${p.links}</div>` : ''}${p.swap ? '<div class="links"><button data-act="pick" data-id="">換一個</button></div>' : ''}`;
 }
 
 // ---------- 天氣（Open-Meteo，免費、不用 key）----------
@@ -282,7 +290,7 @@ function pressRing(p) {
     if (state.today.checks[p.id]) return go(at + 1);
     state.today.checks[p.id] = true;
     if (p.ends) { Logic.finish(state); drawAll(); return; }
-    refresh(); if (!p.stay) nextSoon(); return;
+    refresh(); nextSoon(); return;
   }
   const e = entry(p.slot);
   if (e.sets.length >= p.slot.sets) return go(at + 1);
@@ -306,6 +314,7 @@ const actions = {
   food: () => { trainAt = at; view = 'food'; drawAll(mealNow()); },
   train: () => { view = 'train'; if (intro === 'greet') intro = 'title'; drawAll(trainAt); },
   lunch: b => { state.today.lunch = b.id || null; drawAll(foodPages().findIndex(p => p.meal === 'lunch')); },
+  other: () => { state.today.lunchAt = (state.today.lunchAt || 0) + 1; drawAll(at); },
   recipe: () => { state.today.recipe = (state.today.recipe || 0) + 1; drawAll(at); },
   pick: b => { state.today.pick = b.id || null; drawAll(at); },
   ball: () => { state.today.ball = !state.today.ball; drawAll(); },
