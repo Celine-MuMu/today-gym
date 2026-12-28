@@ -1,6 +1,6 @@
 // 畫面。規則在 logic.js，課表和器材在 data.js。
 const KEY = 'todayGym';
-const track = document.getElementById('track'), dock = document.getElementById('dock');
+const track = document.getElementById('track'), dock = document.getElementById('dock'), corner = document.getElementById('corner');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MODES = { gym: '健身房', run: '慢跑', dance: '跳舞', aerobic: '有氧日', rest: '休息' };
 const AEROBIC = {
@@ -29,6 +29,7 @@ let draft = {};          // 還沒按圓圈的數字
 let pages = [], at = 0;
 let intro = 'greet';     // greet 早安｜title 今天的部位｜change 換狀況
 let timer = 0;
+let view = 'train', trainAt = 0; // train 訓練｜food 吃什麼
 
 function load() {
   const raw = localStorage.getItem(KEY);
@@ -61,6 +62,7 @@ function draftFor(ex, sets) {
 // ---------- 今天有哪些頁 ----------
 function buildPages() {
   const t = state.today;
+  if (view === 'food') return foodPages();
   if (t.finished) return [{ type: 'finished' }];
   if (t.mode === 'rest') return [{ type: 'intro' }];
   if (t.mode === 'aerobic') return [{ type: 'intro' }, { type: 'wear' }, t.pick
@@ -79,6 +81,42 @@ function buildPages() {
     ...(t.ball ? [] : [{ type: 'check', id: 'cardio', big: ['還有', '體力？'], sub: '15–20 分鐘', note: '輕鬆慢跑或飛輪，沒力就直接滑過去。' }]),
     { type: 'end' },
   ];
+}
+
+// 吃什麼：運動前、運動後、午餐、晚餐
+const recipeNow = () => {
+  const [y, m, d] = state.today.date.split('-').map(Number);
+  return RECIPES[(Math.floor(Date.UTC(y, m - 1, d) / 864e5) + (state.today.recipe || 0)) % RECIPES.length];
+};
+function foodPages() {
+  const t = state.today, active = t.ball || t.mode === 'dance';
+  const rice = active ? '今天活動多，飯吃滿一碗。' : '飯半碗到一碗。';
+  const list = [
+    { type: 'check', meal: 'before', id: 'eat', big: ['運動前'], sub: '鮮奶茶，少糖', note: '想吃地瓜就吃小的一條，運動前 1 小時吃完。', label: '吃了', stay: true },
+    { type: 'check', meal: 'after', id: 'after', big: ['運動後'], sub: '1–2 顆水煮蛋', note: '早上沒吃的地瓜也可以現在吃。', label: '吃了', stay: true },
+  ];
+  if (t.lunch === 'cook') {
+    const r = recipeNow();
+    list.push({ type: 'recipe', meal: 'lunch', r, rice }, ...r.steps.map((text, i) => ({ type: 'step', text, n: i + 1, of: r.steps.length })),
+      { type: 'check', id: 'lunch', big: ['開動'], sub: rice, note: '先吃肉和菜，再吃飯。', label: '吃了', stay: true });
+  } else if (PLACES[t.lunch]) {
+    const [sub, note] = PLACES[t.lunch];
+    list.push({ type: 'check', meal: 'lunch', id: 'lunch', big: t.lunch.length > 3 ? ['跟朋友', '吃'] : [t.lunch], sub, note: `${note}${t.lunch === '跟朋友吃' ? '' : rice}`, label: '吃了', stay: true, relunch: true });
+  } else list.push({ type: t.lunch === 'out' ? 'places' : 'lunch', meal: 'lunch' });
+  list.push({ type: 'check', meal: 'dinner', id: 'dinner', big: ['晚餐'], sub: '先夾肉、魚或豆腐，再夾菜', note: `${rice}吃到八分飽，想再吃就多夾菜。`, label: '吃了', stay: true });
+  return list;
+}
+// 打開時先看現在該吃的那一餐
+function mealNow() {
+  const t = state.today, h = new Date().getHours();
+  const meal = h >= 16 ? 'dinner' : h >= 12 ? 'lunch' : t.finished ? 'after' : h >= 11 ? 'lunch' : 'before';
+  return foodPages().findIndex(p => p.meal === meal);
+}
+function foodHTML(p) {
+  if (p.type === 'lunch') return `${huge(['午餐'])}<div class="list"><button data-act="lunch" data-id="cook">自己煮</button><button data-act="lunch" data-id="out">外食</button></div>`;
+  if (p.type === 'places') return `${huge(['去哪', '吃？'])}<div class="list left">${Object.keys(PLACES).map(k => `<button data-act="lunch" data-id="${k}">${k}</button>`).join('')}</div><div class="links"><button data-act="lunch" data-id="cook">改成自己煮</button></div>`;
+  if (p.type === 'recipe') return `${huge(p.r.big)}<p class="sub">${p.r.min} 分鐘，蛋白質約 ${p.r.protein} g</p><p class="note">${p.r.need}。${p.r.need.includes('飯 1 碗') ? '' : p.rice}</p><div class="links"><button data-act="recipe">換一道</button><button data-act="lunch" data-id="out">改成外食</button></div>`;
+  return `<p class="sub">第 ${p.n} 步，共 ${p.of} 步</p><p class="step">${p.text}</p>`;
 }
 
 const huge = (lines, cls = '') => `<h1 class="huge ${cls}" style="--l:${lines.length};--c:${Math.max(2, ...lines.map(x => x.length))}">${lines.map(x => `<span>${x}</span>`).join('')}</h1>`;
@@ -126,6 +164,7 @@ function endHTML() {
 
 function pageHTML(p) {
   if (p.type === 'intro') return introHTML();
+  if (['lunch', 'places', 'recipe', 'step'].includes(p.type)) return foodHTML(p);
   if (p.type === 'wear') return wearHTML();
   if (p.type === 'slot') return slotHTML(p);
   if (p.type === 'aerobic') return `${huge(['哪個', '有空？'])}<div class="list left">${Object.keys(AEROBIC).map(k => `<button data-act="pick" data-id="${k}">${k}</button>`).join('')}</div>`;
@@ -135,7 +174,7 @@ function pageHTML(p) {
     return `<div class="grow">${huge(['做得', '好'])}</div>${f.workout ? '<p class="sub grow two">回家吃 1–2 顆水煮蛋。</p><p class="note grow two">早上沒吃的地瓜也可以現在吃。</p>' : '<p class="sub grow two">今天這樣就夠了。</p>'}
       <div class="links"><button data-act="undo">按錯了，回去</button></div>`;
   }
-  return `${huge(p.big)}<p class="sub">${p.sub}</p><p class="note">${p.note}</p>${state.today.checks[p.id] ? '<div class="links"><button data-act="uncheck">取消完成</button></div>' : ''}${p.swap ? '<div class="links"><button data-act="pick" data-id="">換一個</button></div>' : ''}`;
+  return `${huge(p.big)}<p class="sub">${p.sub}</p><p class="note">${p.note}</p>${state.today.checks[p.id] ? '<div class="links"><button data-act="uncheck">取消完成</button></div>' : ''}${p.relunch ? '<div class="links"><button data-act="lunch" data-id="">換別的</button></div>' : ''}${p.swap ? '<div class="links"><button data-act="pick" data-id="">換一個</button></div>' : ''}`;
 }
 
 // ---------- 天氣（Open-Meteo，免費、不用 key）----------
@@ -180,6 +219,8 @@ function ring(done, total, label) {
 }
 
 function drawDock() {
+  const greet = view === 'train' && pages[at].type === 'intro' && intro === 'greet';
+  corner.innerHTML = greet ? '' : `<button class="pill" data-act="${view === 'food' ? 'train' : 'food'}">${view === 'food' ? '回到訓練' : '吃什麼'}</button>`;
   const p = pages[at], hide = p.type === 'finished' || (p.type === 'intro' && (intro !== 'title' || pages.length === 1));
   if (hide) { dock.innerHTML = ''; return; }
   let mid = '<span></span>';
@@ -240,7 +281,7 @@ function pressRing(p) {
     if (state.today.checks[p.id]) return go(at + 1);
     state.today.checks[p.id] = true;
     if (p.ends) { Logic.finish(state); drawAll(); return; }
-    refresh(); nextSoon(); return;
+    refresh(); if (!p.stay) nextSoon(); return;
   }
   const e = entry(p.slot);
   if (e.sets.length >= p.slot.sets) return go(at + 1);
@@ -261,6 +302,10 @@ const actions = {
   },
   change: () => { intro = 'change'; refresh(); },
   mode: b => { state.today.mode = b.id; intro = 'title'; drawAll(); },
+  food: () => { trainAt = at; view = 'food'; drawAll(mealNow()); },
+  train: () => { view = 'train'; if (intro === 'greet') intro = 'title'; drawAll(trainAt); },
+  lunch: b => { state.today.lunch = b.id || null; drawAll(foodPages().findIndex(p => p.meal === 'lunch')); },
+  recipe: () => { state.today.recipe = (state.today.recipe || 0) + 1; drawAll(at); },
   pick: b => { state.today.pick = b.id || null; drawAll(at); },
   ball: () => { state.today.ball = !state.today.ball; drawAll(); },
   prev: () => go(at - 1),
@@ -299,7 +344,7 @@ track.addEventListener('focusin', ev => { if (ev.target.matches('input')) ev.tar
 
 function checkDay() {
   if (!Logic.rollover(state, todayKey())) return false;
-  draft = {}; intro = 'greet';
+  draft = {}; intro = 'greet'; view = 'train';
   save(); drawAll();
   return true;
 }
@@ -308,7 +353,7 @@ addEventListener('pageshow', checkDay);
 
 // 練到一半重開：直接回到第一個還沒做完的地方
 function start() {
-  const t = state.today, begun = Object.values(t.checks).some(Boolean) || Object.values(t.entries).some(w => Object.values(w).some(e => e.sets.length));
+  const t = state.today, begun = ['warm', 'ankle', 'cardio'].some(k => t.checks[k]) || Object.values(t.entries).some(w => Object.values(w).some(e => e.sets.length));
   if (!begun || t.finished || t.mode !== 'gym') return drawAll();
   intro = 'title'; pages = buildPages();
   const i = pages.findIndex(p => p.type === 'slot' ? !p.slot.optional && peek(p.slot).sets.length < p.slot.sets : p.id === 'warm' && !t.checks.warm && !Object.keys(t.entries).length);

@@ -21,11 +21,15 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
 #track::-webkit-scrollbar { display: none; }
 .page { flex: 0 0 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden auto; }
 .in { min-height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; justify-content: center;
-  padding: calc(env(safe-area-inset-top) + 28px) 26px var(--dock); }
+  padding: calc(env(safe-area-inset-top) + 72px) 26px var(--dock); }
 .huge { font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 900; line-height: 1.08; letter-spacing: -.02em; font-size: min(calc(86vw / var(--c)), calc(56svh / var(--l) / 1.08), 190px); }
 .huge span { display: block; white-space: nowrap; }
 .sub { font-size: 24px; font-weight: 600; margin-top: 14px; }
 .note { font-size: 18px; margin-top: 10px; }
+
+#corner { position: fixed; top: calc(env(safe-area-inset-top) + 12px); right: 18px; }
+#corner .pill { min-height: 46px; }
+.step { font-size: min(9.4vw, 42px); line-height: 1.4; font-weight: 700; margin-top: 12px; }
 
 /* 開場 */
 .greet { width: 100%; height: 100%; text-align: left; display: block; }
