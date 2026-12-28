@@ -83,7 +83,7 @@ function buildPages() {
   ];
 }
 
-// 吃什麼：運動前、運動後、午餐、晚餐
+// 吃什麼：運動前、運動後、午餐、下午點心、晚餐
 const recipeNow = () => {
   const [y, m, d] = state.today.date.split('-').map(Number);
   return RECIPES[(Math.floor(Date.UTC(y, m - 1, d) / 864e5) + (state.today.recipe || 0)) % RECIPES.length];
@@ -101,20 +101,21 @@ function foodPages() {
       { type: 'check', id: 'lunch', big: ['開動'], sub: rice, note: '先吃肉和菜，再吃飯。', label: '吃了', stay: true });
   } else if (PLACES[t.lunch]) {
     const [sub, note] = PLACES[t.lunch];
-    list.push({ type: 'check', meal: 'lunch', id: 'lunch', big: t.lunch.length > 3 ? ['跟朋友', '吃'] : [t.lunch], sub, note: `${note}${t.lunch === '跟朋友吃' ? '' : rice}`, label: '吃了', stay: true, relunch: true });
+    list.push({ type: 'check', meal: 'lunch', id: 'lunch', big: t.lunch === '跟朋友吃' ? ['跟朋友', '吃'] : t.lunch.length > 3 ? [t.lunch.slice(0, 2), t.lunch.slice(2)] : [t.lunch], sub, note: `${note}${t.lunch === '跟朋友吃' ? '' : rice}`, label: '吃了', stay: true, relunch: true });
   } else list.push({ type: t.lunch === 'out' ? 'places' : 'lunch', meal: 'lunch' });
+  list.push({ type: 'check', meal: 'snack', id: 'snack', big: ['下午', '餓了'], sub: '無糖豆漿、香蕉或茶葉蛋，選一個', note: `${t.ball ? '打球前 1 小時吃香蕉最剛好。' : '餓了就吃，不用忍。'}不餓就滑過去。`, label: '吃了', stay: true });
   list.push({ type: 'check', meal: 'dinner', id: 'dinner', big: ['晚餐'], sub: '先夾肉、魚或豆腐，再夾菜', note: `${rice}吃到八分飽，想再吃就多夾菜。`, label: '吃了', stay: true });
   return list;
 }
 // 打開時先看現在該吃的那一餐
 function mealNow() {
   const t = state.today, h = new Date().getHours();
-  const meal = h >= 16 ? 'dinner' : h >= 12 ? 'lunch' : t.finished ? 'after' : h >= 11 ? 'lunch' : 'before';
+  const meal = h >= 17 ? 'dinner' : h >= 14 ? 'snack' : h >= 12 ? 'lunch' : t.finished ? 'after' : h >= 11 ? 'lunch' : 'before';
   return foodPages().findIndex(p => p.meal === meal);
 }
 function foodHTML(p) {
   if (p.type === 'lunch') return `${huge(['午餐'])}<div class="list"><button data-act="lunch" data-id="cook">自己煮</button><button data-act="lunch" data-id="out">外食</button></div>`;
-  if (p.type === 'places') return `${huge(['去哪', '吃？'])}<div class="list left">${Object.keys(PLACES).map(k => `<button data-act="lunch" data-id="${k}">${k}</button>`).join('')}</div><div class="links"><button data-act="lunch" data-id="cook">改成自己煮</button></div>`;
+  if (p.type === 'places') return `${huge(['去哪吃'])}<div class="list left">${Object.keys(PLACES).map(k => `<button data-act="lunch" data-id="${k}">${k}</button>`).join('')}<button data-act="lunch" data-id="cook">自己煮</button></div>`;
   if (p.type === 'recipe') return `${huge(p.r.big)}<p class="sub">${p.r.min} 分鐘，蛋白質約 ${p.r.protein} g</p><p class="note">${p.r.need}。${p.r.need.includes('飯 1 碗') ? '' : p.rice}</p><div class="links"><button data-act="recipe">換一道</button><button data-act="lunch" data-id="out">改成外食</button></div>`;
   return `<p class="sub">第 ${p.n} 步，共 ${p.of} 步</p><p class="step">${p.text}</p>`;
 }
