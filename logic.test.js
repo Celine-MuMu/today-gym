@@ -39,3 +39,10 @@ a.deepEqual(L.wear({ ...day, feels: 31 }).big, ['短褲', '短袖']);
 a.match(L.wear({ ...day, rain: 1, pop: 90 }).note, /外面在下雨/);
 a.match(L.wear({ ...day, pop: 60 }).note, /下午可能下雨/);
 console.log('穿著規則通過');
+
+s = L.newState('2027-01-02');                           // 星期六
+a.equal(s.today.mode, 'rest');
+s.today.mode = 'aerobic'; s.today.pick = '飛輪'; L.finish(s);
+a.equal(s.queue[0], 'A');                               // 有氧日不影響重訓順序
+a.deepEqual(s.log[0], { date: '2027-01-02', type: 'aerobic', complete: true, pick: '飛輪' });
+console.log('有氧日通過');

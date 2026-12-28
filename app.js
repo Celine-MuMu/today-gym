@@ -2,7 +2,13 @@
 const KEY = 'todayGym';
 const track = document.getElementById('track'), dock = document.getElementById('dock');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const MODES = { gym: '健身房', run: '慢跑', dance: '跳舞', rest: '休息' };
+const MODES = { gym: '健身房', run: '慢跑', dance: '跳舞', aerobic: '有氧日', rest: '休息' };
+const AEROBIC = {
+  慢跑: '跑到還能說話的速度就好。腳踝不舒服就換飛輪。',
+  飛輪: '對腳踝最輕鬆，阻力不用太重。',
+  橢圓機: '腳掌踩穩，背打直。',
+  划船機: '用腿推，不要只用手拉。腿後側會緊就換一種。',
+};
 // 背景照片（Unsplash，可免費使用）。換照片改這裡就好
 const PHOTOS = [
   '1554629947-334ff61d85dc', // 粉色雪山
@@ -57,6 +63,9 @@ function buildPages() {
   const t = state.today;
   if (t.finished) return [{ type: 'finished' }];
   if (t.mode === 'rest') return [{ type: 'intro' }];
+  if (t.mode === 'aerobic') return [{ type: 'intro' }, { type: 'wear' }, t.pick
+    ? { type: 'check', id: 'aerobic', big: [t.pick], sub: '30–40 分鐘', note: AEROBIC[t.pick], ends: true, swap: true }
+    : { type: 'aerobic' }];
   if (t.mode !== 'gym') return [{ type: 'intro' }, { type: 'check', id: t.mode, ...(t.mode === 'run'
     ? { big: ['慢跑'], sub: '20–30 分鐘', note: '跑到還能說話的速度就好。腳踝不舒服就改騎飛輪。' }
     : { big: ['跳舞'], sub: '跳舞就是今天的運動', note: '不用再去健身房。' }), ends: true }];
@@ -74,15 +83,17 @@ function buildPages() {
 
 const huge = (lines, cls = '') => `<h1 class="huge ${cls}" style="--l:${lines.length};--c:${Math.max(2, ...lines.map(x => x.length))}">${lines.map(x => `<span>${x}</span>`).join('')}</h1>`;
 
+const isWeekend = () => { const [y, m, d] = state.today.date.split('-').map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
 function introHTML() {
   const t = state.today, h = new Date().getHours();
   if (intro === 'greet') return `<button class="greet" data-act="open">${huge([h < 12 ? '早安' : h < 18 ? '午安' : '晚上好'])}<p class="sub">今天要${t.mode === 'gym' ? '練' : '做'}什麼？</p><p class="note">點一下</p></button>`;
-  if (intro === 'change') return `<h2 class="sub">今天想做什麼？</h2><div class="list">${Object.entries(MODES).map(([k, v]) => `<button data-act="mode" data-id="${k}">${v}</button>`).join('')}</div>`;
+  if (intro === 'change') return `<h2 class="sub">今天想做什麼？</h2><div class="list">${Object.entries(MODES).filter(([k]) => k !== 'aerobic' || isWeekend()).map(([k, v]) => `<button data-act="mode" data-id="${k}">${v}</button>`).join('')}</div>`;
   const gym = t.mode === 'gym', lines = gym ? WORKOUTS[workout()].big : [MODES[t.mode]];
   return `<div class="grow">${huge(lines)}</div>
-    ${gym || t.mode === 'run' ? `<p class="note grow two" id="rain">${rainText()}</p>` : ''}
+    ${gym || t.mode === 'run' || t.mode === 'aerobic' ? `<p class="note grow two" id="rain">${rainText()}</p>` : ''}
     ${t.mode === 'rest' ? '<p class="sub grow two">課表會等你，下次去再繼續。</p>' : ''}
     <div class="opts grow two">${gym ? `<button class="pill" data-act="ball" role="switch" aria-checked="${t.ball}">${t.ball ? '下午打球，已避開臀腿' : '下午可能打球'}</button>` : ''}
+    ${t.mode === 'rest' && isWeekend() ? '<button class="pill" data-act="mode" data-id="aerobic">想動一動</button>' : ''}
     <button class="pill" data-act="change">${gym ? '今天不去健身房' : '改做別的'}</button></div>`;
 }
 
@@ -117,13 +128,14 @@ function pageHTML(p) {
   if (p.type === 'intro') return introHTML();
   if (p.type === 'wear') return wearHTML();
   if (p.type === 'slot') return slotHTML(p);
+  if (p.type === 'aerobic') return `${huge(['哪個', '有空？'])}<div class="list left">${Object.keys(AEROBIC).map(k => `<button data-act="pick" data-id="${k}">${k}</button>`).join('')}</div>`;
   if (p.type === 'end') return endHTML();
   if (p.type === 'finished') {
     const f = state.today.finished;
     return `<div class="grow">${huge(['做得', '好'])}</div>${f.workout ? '<p class="sub grow two">回家吃 1–2 顆水煮蛋。</p><p class="note grow two">早上沒吃的地瓜也可以現在吃。</p>' : '<p class="sub grow two">今天這樣就夠了。</p>'}
       <div class="links"><button data-act="undo">按錯了，回去</button></div>`;
   }
-  return `${huge(p.big)}<p class="sub">${p.sub}</p><p class="note">${p.note}</p>${state.today.checks[p.id] ? '<div class="links"><button data-act="uncheck">取消完成</button></div>' : ''}`;
+  return `${huge(p.big)}<p class="sub">${p.sub}</p><p class="note">${p.note}</p>${state.today.checks[p.id] ? '<div class="links"><button data-act="uncheck">取消完成</button></div>' : ''}${p.swap ? '<div class="links"><button data-act="pick" data-id="">換一個</button></div>' : ''}`;
 }
 
 // ---------- 天氣（Open-Meteo，免費、不用 key）----------
@@ -249,6 +261,7 @@ const actions = {
   },
   change: () => { intro = 'change'; refresh(); },
   mode: b => { state.today.mode = b.id; intro = 'title'; drawAll(); },
+  pick: b => { state.today.pick = b.id || null; drawAll(at); },
   ball: () => { state.today.ball = !state.today.ball; drawAll(); },
   prev: () => go(at - 1),
   next: () => go(at + 1),

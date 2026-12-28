@@ -33,7 +33,7 @@
       record(s, w, true);
       s.queue = [...s.queue.filter(x => x !== w), w];
     } else if (t.mode !== 'rest') {
-      s.log.push({ date: t.date, type: t.mode, complete: true });
+      s.log.push({ date: t.date, type: t.mode, complete: true, ...(t.mode === 'aerobic' && { pick: t.pick }) });
     }
     t.finished = { type: t.mode, workout: w, undo };
   }
